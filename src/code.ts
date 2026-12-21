@@ -59,7 +59,7 @@ function hasVietnameseText(text: string): boolean {
   return false;
 }
 
-function analyzeText(t: TextNode, remote: RemoteMap): TextAnalysis {
+function analyzeText(t: TextNode, frame: ExportableNode, remote: RemoteMap): TextAnalysis {
   const needs = new Map<string, FaceRequest>();
   for (const s of t.getStyledTextSegments(["fontName"])) {
     const { family, style } = s.fontName;
@@ -85,7 +85,7 @@ function analyzeText(t: TextNode, remote: RemoteMap): TextAnalysis {
     if (coverage === "vietnamese") return { problem: { kind: "vietnamese", name: family }, needs: [] };
     if (coverage === "glyphs") return { problem: { kind: "glyphs" }, needs: [] };
   }
-  if (!hasPlainStyle(t)) return { problem: { kind: "styled" }, needs: [] };
+  if (!hasPlainStyle(t) || !hasSupportedLayout(t, frame)) return { problem: { kind: "styled" }, needs: [] };
   return { problem: null, needs: Array.from(needs.values()) };
 }
 
@@ -94,6 +94,11 @@ function analyzeText(t: TextNode, remote: RemoteMap): TextAnalysis {
 // in the raster, where they look exactly as designed.
 function hasPlainStyle(t: TextNode): boolean {
   if (t.effects.some((e) => e.visible)) return false;
+  // Outlines, truncation (an ellipsis after max lines) and blend modes are not
+  // drawn by the real text layer either.
+  if (t.strokes.some((p) => p.visible !== false)) return false;
+  if (t.textTruncation === "ENDING") return false;
+  if (!isPlainBlend(t.blendMode)) return false;
   const fillSets: ReadonlyArray<ReadonlyArray<Paint>> = t.fills !== figma.mixed
     ? [t.fills as ReadonlyArray<Paint>]
     : t.getStyledTextSegments(["fills"]).map((s) => s.fills);
@@ -103,8 +108,54 @@ function hasPlainStyle(t: TextNode): boolean {
   });
 }
 
-function canBeRealText(t: TextNode, remote: RemoteMap): boolean {
-  const a = analyzeText(t, remote);
+function isPlainBlend(mode: BlendMode): boolean {
+  return mode === "NORMAL" || mode === "PASS_THROUGH";
+}
+
+// Placement the real text layer can reproduce: no rotation or flip anywhere up
+// the tree, no mixed line heights, no paragraph indents or list spacing, and no
+// ancestor that masks, blends or clips the layer. Anything else stays in the
+// raster, where it looks exactly as designed.
+function hasSupportedLayout(t: TextNode, frame: ExportableNode): boolean {
+  const m = t.absoluteTransform;
+  if (!(m[0][0] > 0 && m[1][1] > 0 && Math.abs(m[0][1]) < 1e-3 && Math.abs(m[1][0]) < 1e-3)) return false;
+  if (t.lineHeight === figma.mixed) return false;
+  if (t.paragraphIndent !== 0 || t.listSpacing !== 0 || typeof t.paragraphSpacing !== "number") return false;
+  const box = t.absoluteBoundingBox;
+  let n: BaseNode | null = t;
+  while (n) {
+    const node = n as SceneNode;
+    if (n !== t && n !== frame) {
+      if ("isMask" in node && node.isMask) return false;
+      if ("blendMode" in node && !isPlainBlend(node.blendMode)) return false;
+    }
+    if (n !== t && "clipsContent" in node && node.clipsContent) {
+      // Text sticking out of a clipping parent is cut in the raster only.
+      const c = node.absoluteBoundingBox;
+      if (!box || !c) return false;
+      const e = 0.5;
+      if (box.x < c.x - e || box.y < c.y - e || box.x + box.width > c.x + c.width + e || box.y + box.height > c.y + c.height + e) return false;
+    }
+    if (n === frame) break;
+    n = n.parent;
+  }
+  return true;
+}
+
+// Opacity of the layers between the text and the frame: they fade the raster
+// text, so they must fade the real text too.
+function ancestorOpacity(t: TextNode, frame: ExportableNode): number {
+  let o = 1;
+  let n: BaseNode | null = t.parent;
+  while (n && n !== frame) {
+    if ("opacity" in n) o *= (n as SceneNode & { opacity: number }).opacity;
+    n = n.parent;
+  }
+  return o;
+}
+
+function canBeRealText(t: TextNode, frame: ExportableNode, remote: RemoteMap): boolean {
+  const a = analyzeText(t, frame, remote);
   return a.problem === null && a.needs.length === 0;
 }
 
@@ -236,7 +287,7 @@ function sendSelection() {
   const groups = new Map<string, PendingGroup>();
   for (const f of frames) {
     for (const t of visibleTextNodes(f)) {
-      const { problem, needs } = analyzeText(t, new Map());
+      const { problem, needs } = analyzeText(t, f, new Map());
       if (problem) {
         rasterText.layers++;
         if (problem.kind === "font") fonts.add(problem.name);
@@ -356,7 +407,7 @@ async function buildFramePayload(frame: ExportableNode, pngScale: number, remote
   const frameHeight = frame.height;
 
   // Text that can't be real text stays visible in the raster and gets no text layer.
-  const textNodes = visibleTextNodes(frame).filter((t) => canBeRealText(t, remote));
+  const textNodes = visibleTextNodes(frame).filter((t) => canBeRealText(t, frame, remote));
 
   // 1) Collect text geometry BEFORE making any changes.
   const boxes = textNodes.map((t) => extractTextBox(frame, t));
@@ -412,12 +463,13 @@ function extractTextBox(frame: ExportableNode, t: TextNode): TextBox {
   // paragraph-start character indices → the marker text to prepend.
   const bulletMap = buildBulletMap(t);
 
+  const fullText = t.characters;
   const styled = t.getStyledTextSegments([
     "fontName", "fontSize", "fills", "letterSpacing",
     "hyperlink", "textDecoration", "textCase",
   ]);
   // Node-level opacity multiplies every fill's opacity.
-  const nodeOpacity = t.opacity ?? 1;
+  const nodeOpacity = (t.opacity ?? 1) * ancestorOpacity(t, frame);
   const segments: Segment[] = [];
 
   for (const s of styled) {
@@ -454,7 +506,7 @@ function extractTextBox(frame: ExportableNode, t: TextNode): TextBox {
       if (pos > cursor) {
         segments.push({
           ...baseProps,
-          text: applyTextCase(rawText.slice(cursor - s.start, pos - s.start), tc),
+          text: applyTextCase(rawText.slice(cursor - s.start, pos - s.start), tc, fullText, cursor),
           hyperlink: hl?.type === "URL" ? hl.value : null,
           textDecoration: (s.textDecoration as "NONE" | "UNDERLINE" | "STRIKETHROUGH") ?? "NONE",
         });
@@ -473,7 +525,7 @@ function extractTextBox(frame: ExportableNode, t: TextNode): TextBox {
     if (remaining) {
       segments.push({
         ...baseProps,
-        text: applyTextCase(remaining, tc),
+        text: applyTextCase(remaining, tc, fullText, cursor),
         hyperlink: hl?.type === "URL" ? hl.value : null,
         textDecoration: (s.textDecoration as "NONE" | "UNDERLINE" | "STRIKETHROUGH") ?? "NONE",
       });
@@ -489,6 +541,7 @@ function extractTextBox(frame: ExportableNode, t: TextNode): TextBox {
     noWrap: t.textAutoResize === "WIDTH_AND_HEIGHT",
     characters: t.characters,
     segments,
+    paragraphSpacing: typeof t.paragraphSpacing === "number" ? t.paragraphSpacing : 0,
     lineHeight:
       lh.unit === "AUTO"
         ? { unit: "AUTO", value: 0 }
@@ -542,15 +595,40 @@ function buildBulletMap(t: TextNode): Map<number, string> {
   return map;
 }
 
-// Apply Figma textCase transformation to the raw characters string.
-function applyTextCase(text: string, tc: string): string {
+// Apply Figma textCase transformation to a slice of the text. `full` is the
+// whole string and `offset` where the slice starts in it, so a word split across
+// styled runs is still capitalized once, at its first letter.
+function applyTextCase(text: string, tc: string, full: string, offset: number): string {
   switch (tc) {
     case "UPPER": return text.toUpperCase();
     case "LOWER": return text.toLowerCase();
-    case "TITLE": return text.replace(/\b\w/g, c => c.toUpperCase());
+    case "TITLE": {
+      let out = "";
+      let i = offset;
+      for (const ch of text) {
+        out += isWordStart(full, i) ? ch.toUpperCase() : ch;
+        i += ch.length;
+      }
+      return out;
+    }
     case "SMALL_CAPS": return text.toUpperCase(); // approximate — no true small-caps in pdf-lib
     default: return text; // ORIGINAL
   }
+}
+
+// Letters of any script, including accented Vietnamese ones that \w misses.
+function isLetter(c: string | undefined): boolean {
+  return !!c && c.toLowerCase() !== c.toUpperCase();
+}
+
+function isWordStart(full: string, i: number): boolean {
+  if (!isLetter(full[i])) return false;
+  const prev = full[i - 1];
+  if (prev === undefined) return true;
+  if (isLetter(prev) || (prev >= "0" && prev <= "9")) return false;
+  // "don't": a letter after an apostrophe inside a word continues it.
+  if ((prev === "'" || prev === "\u2019") && isLetter(full[i - 2])) return false;
+  return true;
 }
 
 // Map Figma style strings to numeric weights.

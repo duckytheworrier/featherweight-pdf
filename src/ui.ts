@@ -742,8 +742,10 @@ async function buildPdf(frames: FramePayload[], settings: ExportSettings): Promi
     if (!stack) {
       stack = own.slice();
       if (needsFallback) {
-        if (needsVi) stack.push((await getSubset(FALLBACK_FAMILY, seg.weight, seg.italic, "vi"))!);
-        stack.push((await getSubset(FALLBACK_FAMILY, seg.weight, seg.italic, "la"))!);
+        const fbVi = needsVi ? await getSubset(FALLBACK_FAMILY, seg.weight, seg.italic, "vi") : undefined;
+        const fbLa = await getSubset(FALLBACK_FAMILY, seg.weight, seg.italic, "la");
+        if (fbVi) stack.push(fbVi);
+        if (fbLa) stack.push(fbLa);
       }
       stacks.set(key, stack);
     }
@@ -784,7 +786,10 @@ async function buildPdf(frames: FramePayload[], settings: ExportSettings): Promi
 
       // noWrap = text box auto-sizes to content width — never wrap in PDF.
       const maxWidth = box.noWrap ? Infinity : box.width;
-      const lines = wrapRuns(runs, maxWidth);
+      const hardBreaks: boolean[] = [];
+      const lines = wrapRuns(runs, maxWidth, hardBreaks);
+      // Paragraph spacing is added after each paragraph break except the last line.
+      const paragraphGaps = hardBreaks.slice(0, lines.length - 1).filter(Boolean).length;
 
       // Line height from Figma's setting for the dominant (largest) font size.
       const dominantSeg = box.segments.reduce((a, b) =>
@@ -794,10 +799,11 @@ async function buildPdf(frames: FramePayload[], settings: ExportSettings): Promi
       const lhPx = resolveLineHeight(box.lineHeight, dominantSeg.fontSize, dominantFont);
 
       let baselineY = firstBaselineY(
-        box, dominantSeg.fontSize, dominantFont, lhPx, lines.length
+        box, dominantSeg.fontSize, dominantFont, lhPx, lines.length, paragraphGaps * (box.paragraphSpacing || 0)
       );
 
-      for (const line of lines) {
+      for (let li = 0; li < lines.length; li++) {
+        const line = lines[li];
         // Measure line width with correct per-character font routing.
         let lineWidth = 0;
         for (const run of line) {
@@ -816,7 +822,7 @@ async function buildPdf(frames: FramePayload[], settings: ExportSettings): Promi
           drawDecoration(page, run, startX, runX, pdfY);
         }
 
-        baselineY += lhPx;
+        baselineY += lhPx + (hardBreaks[li] ? box.paragraphSpacing || 0 : 0);
       }
     }
   }

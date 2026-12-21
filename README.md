@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/thumbnail.png" alt="Featherweight PDF icon: a feather landing on a squashed PDF file" width="160">
+  <img src="assets/icon.jpg" alt="Featherweight PDF icon: a feather landing on a squashed PDF file" width="160">
 </p>
 
 <h1 align="center">Featherweight PDF</h1>
@@ -27,6 +27,16 @@ Plugin này đi đường giữa:
 - Font được **subset**: chỉ nhúng những ký tự bạn thực sự dùng, khoảng 5–15KB mỗi độ đậm thay vì vài trăm KB.
 
 Kết quả: file PDF nhẹ hơn nhiều mà chữ vẫn là chữ.
+
+### Có gì mới trong v1.2.0
+
+- Chữ xoay hoặc lật, chữ có viền, chữ bị cắt bằng dấu "…", chữ trong nhóm bị mask hoặc blend, chữ tràn khỏi frame cha có cắt nội dung, cùng chữ có giãn dòng hỗn hợp hoặc thụt đầu dòng được giữ trong ảnh nền, nên hiển thị đúng như thiết kế.
+- Độ mờ (opacity) của nhóm cha được áp dụng cho lớp chữ thật.
+- Hỗ trợ khoảng cách giữa các đoạn (paragraph spacing).
+- Sửa chế độ Title Case cho chữ có dấu tiếng Việt và từ bị chia thành nhiều kiểu chữ.
+- Từ dài hơn khung chữ được ngắt ở mép khung giống Figma.
+- Tải font có giới hạn thời gian cả khi đang nhận dữ liệu, không còn treo ở "Loading fonts…".
+- Icon và ảnh bìa mới.
 
 ### Có gì mới trong v1.1.0
 
@@ -118,6 +128,16 @@ This plugin takes the middle road:
 - Fonts are **subset**: only the characters you use are embedded, roughly 5–15KB per weight instead of a few hundred KB.
 
 Result: a much smaller PDF where text is still text.
+
+### What's new in v1.2.0
+
+- Text that the real text layer can't reproduce stays in the background image, so it looks exactly as designed: rotated or flipped text, outlined text, text truncated with an ellipsis, text under masked or blended parents, text overflowing a clipping parent, and text with mixed line heights or paragraph indents.
+- Opacity of parent groups now carries over to the real text.
+- Paragraph spacing is supported.
+- Title Case now works for accented Vietnamese letters and for words split across styles.
+- Words wider than their text box break at the box edge, like Figma.
+- Font downloads now time out while the data is arriving too, so the panel can't hang on "Loading fonts…".
+- New icon and cover image.
 
 ### What's new in v1.1.0
 

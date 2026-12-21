@@ -29,7 +29,8 @@ export function firstBaselineY(
   fontSize: number,
   font: PDFFont,
   lineHeightPx: number,
-  lineCount: number
+  lineCount: number,
+  extraHeight = 0
 ): number {
   // OTF CFF fonts can report inflated ascent/emHeight via OS/2 win* values.
   // Cap ascent at 0.85× lineHeightPx and emHeight at lineHeightPx so that
@@ -40,8 +41,9 @@ export function firstBaselineY(
   const emHeight = Math.min(rawEmHeight, lineHeightPx);
   const halfLeading = (lineHeightPx - emHeight) / 2;
   let topPad = 0;
-  if (box.alignV === "CENTER") topPad = (box.height - lineHeightPx * lineCount) / 2;
-  else if (box.alignV === "BOTTOM") topPad = box.height - lineHeightPx * lineCount;
+  const blockHeight = lineHeightPx * lineCount + extraHeight;
+  if (box.alignV === "CENTER") topPad = (box.height - blockHeight) / 2;
+  else if (box.alignV === "BOTTOM") topPad = box.height - blockHeight;
   // Figma (like CSS) only distributes leading *between* lines for TOP-aligned boxes —
   // no half-leading is added above the first line.  For CENTER/BOTTOM the topPad
   // already positions the block; add halfLeading inside the block for those cases.
@@ -133,7 +135,9 @@ export function runWidth(run: PlacedRun, text: string): number {
 // Greedy word-wrap: splits runs on whitespace and hard line-breaks, accumulates
 // widths with font metrics, emits a new line when maxWidth is exceeded.
 // Returns an array of lines; each line is an array of PlacedRun.
-export function wrapRuns(runs: PlacedRun[], maxWidth: number): PlacedRun[][] {
+// hardBreaks, when given, is filled with one flag per line: true when the line
+// ended at a paragraph break (not a soft wrap or a line separator).
+export function wrapRuns(runs: PlacedRun[], maxWidth: number, hardBreaks?: boolean[]): PlacedRun[][] {
   // Use char codes to avoid escape sequences that can be corrupted by file writers.
   const LF = String.fromCharCode(10);
   const LS = String.fromCharCode(0x2028); // Unicode line separator
@@ -143,8 +147,9 @@ export function wrapRuns(runs: PlacedRun[], maxWidth: number): PlacedRun[][] {
   let currentLine: PlacedRun[] = [];
   let currentWidth = 0;
 
-  function flushLine() {
+  function flushLine(hard = false) {
     lines.push(currentLine);
+    if (hardBreaks) hardBreaks.push(hard);
     currentLine = [];
     currentWidth = 0;
   }
@@ -164,6 +169,25 @@ export function wrapRuns(runs: PlacedRun[], maxWidth: number): PlacedRun[][] {
       }
     }
 
+    if (maxWidth !== Infinity && tw > maxWidth) {
+      // A word wider than the whole box is broken at the box edge, like Figma.
+      let chunk = "";
+      for (const ch of token) {
+        if (chunk && currentWidth + runWidth(run, chunk + ch) > maxWidth) {
+          place(run, chunk);
+          flushLine();
+          chunk = "";
+        }
+        chunk += ch;
+      }
+      place(run, chunk);
+      return;
+    }
+    place(run, token);
+  }
+
+  function place(run: PlacedRun, token: string) {
+    const tw = runWidth(run, token);
     const last = currentLine[currentLine.length - 1];
     if (
       last &&
@@ -190,7 +214,7 @@ export function wrapRuns(runs: PlacedRun[], maxWidth: number): PlacedRun[][] {
       const ch = run.text[i];
       if (ch === LF || ch === LS) {
         if (word) { pushToken(run, word); word = ""; }
-        flushLine();
+        flushLine(ch === LF);
       } else if (ch === SPACE) {
         if (word) { pushToken(run, word); word = ""; }
         // Attach the space to the next word so it contributes to that word's

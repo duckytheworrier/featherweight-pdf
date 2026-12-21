@@ -49,23 +49,34 @@ class ServerError extends Error {}
 
 const networkStatus = (e: unknown): "offline" | "failed" => (e instanceof ServerError ? "failed" : "offline");
 
-async function fetchWithTimeout(url: string): Promise<Response> {
+// The timer runs until `read` has consumed the body, so a connection that
+// stalls after the headers can't leave the panel waiting forever.
+async function fetchTimed<T>(url: string, read: (res: Response) => Promise<T>): Promise<T> {
   const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = setTimeout(() => ctrl?.abort(), TIMEOUT_MS);
   try {
-    return await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-  } catch (_) {
-    // Network down, DNS failure, blocked by the manifest or timed out.
-    throw new Offline();
+    let res: Response;
+    try {
+      res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+    } catch (_) {
+      // Network down, DNS failure, blocked by the manifest or timed out.
+      throw new Offline();
+    }
+    return await read(res);
+  } catch (e) {
+    if (e instanceof Offline || e instanceof ServerError) throw e;
+    // An unreadable answer is the server's fault; a dropped or timed-out body is the network's.
+    throw e instanceof SyntaxError ? new ServerError() : new Offline();
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function fetchBytes(url: string): Promise<Uint8Array> {
-  const res = await fetchWithTimeout(url);
-  if (!res.ok) throw new ServerError();
-  return new Uint8Array(await res.arrayBuffer());
+function fetchBytes(url: string): Promise<Uint8Array> {
+  return fetchTimed(url, async (res) => {
+    if (!res.ok) throw new ServerError();
+    return new Uint8Array(await res.arrayBuffer());
+  });
 }
 
 type Variants = Record<string, Record<string, Record<string, { url?: { woff?: string } }>>>;
@@ -76,11 +87,12 @@ function familyVariants(id: string): Promise<Variants | null> {
   let p = metadata.get(id);
   if (!p) {
     p = (async () => {
-      const res = await fetchWithTimeout(API + encodeURIComponent(id));
-      if (res.status === 404) return null;
-      if (!res.ok) throw new ServerError();
-      const json = await res.json();
-      return (json && json.variants) || null;
+      return fetchTimed(API + encodeURIComponent(id), async (res) => {
+        if (res.status === 404) return null;
+        if (!res.ok) throw new ServerError();
+        const json = await res.json();
+        return ((json && json.variants) || null) as Variants | null;
+      });
     })();
     // Don't remember a failed lookup: the next selection tries again.
     p.catch(() => metadata.delete(id));

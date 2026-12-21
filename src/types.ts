@@ -23,6 +23,7 @@ export interface TextBox {
   noWrap: boolean;  // true when textAutoResize === "WIDTH_AND_HEIGHT" — never wrap
   characters: string;
   segments: Segment[];
+  paragraphSpacing: number; // px added after each hard paragraph break
   lineHeight: { unit: "PIXELS" | "PERCENT" | "AUTO"; value: number };
   alignH: "LEFT" | "CENTER" | "RIGHT" | "JUSTIFIED";
   alignV: "TOP" | "CENTER" | "BOTTOM";
