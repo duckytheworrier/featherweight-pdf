@@ -1,10 +1,12 @@
 <p align="center">
-  <img src="assets/icon.jpg" alt="Featherweight PDF icon: a feather landing on a squashed PDF file" width="160">
+  <img src="assets/icon.jpg" alt="Featherweight PDF icon: a blue feather" width="160">
 </p>
 
 <h1 align="center">Featherweight PDF</h1>
 
-<p align="center"><strong>Lightweight PDF export for Figma, with real selectable text.</strong></p>
+<p align="center"><strong>Small PDF exports from Figma, with real selectable text.</strong></p>
+
+<p align="center"><a href="https://www.figma.com/community/plugin/1712134750597584046/featherweight-pdf">Get it on Figma Community</a></p>
 
 🇻🇳 Tiếng Việt | 🇬🇧 [English version below](#english) (bản tiếng Anh ở bên dưới)
 
@@ -12,7 +14,7 @@
 
 ## Tiếng Việt
 
-Plugin Figma xuất các frame đã chọn thành **một file PDF nhỏ gọn, với chữ thật có thể bôi đen, copy và tìm kiếm**.
+Plugin Figma xuất các frame đã chọn thành **một file PDF nhỏ, với chữ thật có thể bôi đen, copy và tìm kiếm**. Cài trực tiếp từ [Figma Community](https://www.figma.com/community/plugin/1712134750597584046/featherweight-pdf).
 
 ### Vì sao mình làm plugin này
 
@@ -50,7 +52,7 @@ Kết quả: file PDF nhẹ hơn nhiều mà chữ vẫn là chữ.
 
 ### Cài đặt
 
-Bạn cần **Figma desktop app** để import plugin từ file manifest.
+Cách nhanh nhất là cài từ [Figma Community](https://www.figma.com/community/plugin/1712134750597584046/featherweight-pdf) rồi chạy từ **Menu > Plugins**. Nếu muốn dùng bản release, bạn cần **Figma desktop app** để import plugin từ file manifest.
 
 1. Vào [bản release mới nhất](https://github.com/duckytheworrier/featherweight-pdf/releases/latest) và tải file `.zip`.
 2. Giải nén vào một thư mục cố định. Figma đọc plugin từ thư mục này nên đừng xóa nó sau đó. Bạn sẽ thấy `manifest.json` và thư mục `dist`.
@@ -113,7 +115,7 @@ Build từ mã nguồn và thêm font mới: xem phần [Development](#developme
 
 ## English
 
-A Figma plugin that exports selected frames as **one small PDF with real text you can select, copy and search**.
+A Figma plugin that exports selected frames as **one small PDF with real text you can select, copy and search**. Install it from [Figma Community](https://www.figma.com/community/plugin/1712134750597584046/featherweight-pdf).
 
 ### Why I made this
 
@@ -151,7 +153,7 @@ Result: a much smaller PDF where text is still text.
 
 ### Install
 
-You need the Figma **desktop app** to import a plugin from a manifest file.
+The quickest way is to install it from [Figma Community](https://www.figma.com/community/plugin/1712134750597584046/featherweight-pdf) and run it from **Menu > Plugins**. To use a release build instead, you need the Figma **desktop app** to import a plugin from a manifest file.
 
 1. Go to the [latest release](https://github.com/duckytheworrier/featherweight-pdf/releases/latest) and download the `.zip` file.
 2. Unzip it somewhere permanent. Figma reads the plugin from this folder, so don't delete it afterwards. You should see `manifest.json` and a `dist` folder.
