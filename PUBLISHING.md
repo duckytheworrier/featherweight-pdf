@@ -18,7 +18,7 @@ What's already in place for review, and what you still need to do in Figma.
 
 ## You need to do these
 
-1. **Get a real plugin ID.** `manifest.json` has the placeholder `truetext-pdf-diy`. In the Figma desktop app, go to Plugins → Development → New plugin and copy the generated `id` into `manifest.json`. You can also get an ID during publishing.
+1. **Plugin ID:** done. `manifest.json` already holds the real plugin `id` from Figma, so leave it as is.
 2. **Build:** run `npm run build`, then in Figma use Plugins → Development → Import plugin from manifest.
 3. **Test in Figma** before submitting (reviewers reject plugins that crash or have obvious bugs):
    - [ ] Empty selection: the panel shows the empty state and Export is disabled.
@@ -35,7 +35,7 @@ What's already in place for review, and what you still need to do in Figma.
    - [ ] Light and dark Figma themes.
    - [ ] A component and an instance as pages.
    - [ ] A very tall frame (e.g. 1440 × 8000) at 3×: it exports, or shows a readable error.
-4. **Make the listing assets.** The publish dialog shows the exact sizes it currently needs, typically a square icon and a cover image. The icon artwork is `assets/thumbnail.png` (1254 × 1254): export it at the icon size the dialog asks for, and reuse it on the cover. Add screenshots of the panel and of a PDF with selected text.
+4. **Make the listing assets.** The publish dialog shows the exact sizes it currently needs, typically a square icon and a cover image. The icon artwork is `assets/icon.jpg`: export it at the icon size the dialog asks for, and reuse it on the cover. Add screenshots of the panel and of a PDF with selected text.
 5. **Fill in the security disclosure form** (encouraged by Figma). Answers: network requests only to api.fontsource.org and cdn.jsdelivr.net to download open-source fonts; the requests carry only the font family name, never file content or user data; no account needed; stored data is the panel settings and cached fonts in Figma's client storage, plus a short recovery note on the open file while an export is running.
 6. **Add a support contact** (an email or a page with usage docs). The guidelines ask the listing to link to setup and usage documentation, so the README can serve as that page.
 

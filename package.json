@@ -1,6 +1,6 @@
 {
   "name": "featherweight-pdf",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Featherweight PDF: lightweight PDF export for Figma, with real selectable text",
   "scripts": {
     "fonts": "node scripts/sync-fonts.js",
